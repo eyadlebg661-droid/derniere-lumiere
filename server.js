@@ -3,6 +3,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const PORT = process.env.PORT || 3000;
+const ADMIN_HASH = process.env.ADMIN_HASH || 'f69db04457cac3d99b4b78f24e122e4a7e23e4eb6a71d37164e47920645ce238';
 const DB = process.env.USERS_FILE || path.join(__dirname, 'users.json');
 
 let users = {};
@@ -40,6 +41,15 @@ const srv = http.createServer(async (req, res) => {
     const token = crypto.randomBytes(24).toString('hex');
     tokens.set(token, users[key].name);
     return json(res, 200, { token, name: users[key].name });
+  }
+  if (req.method === 'POST' && req.url === '/api/admin') {
+    const ip = req.socket.remoteAddress, n = (tries.get(ip) || 0) + 1;
+    tries.set(ip, n);
+    if (n > 30) return json(res, 429, { error: 'Trop de tentatives.' });
+    const { code } = await body(req);
+    const hh = crypto.createHash('sha256').update(String(code || '')).digest('hex');
+    const ok = crypto.timingSafeEqual(Buffer.from(hh), Buffer.from(ADMIN_HASH));
+    return json(res, ok ? 200 : 403, { ok });
   }
   if (req.url === '/' || req.url === '/index.html') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
