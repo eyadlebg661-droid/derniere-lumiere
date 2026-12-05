@@ -83,12 +83,13 @@ wss.on('connection', ws => {
       for (const k of ['x', 'y', 'z', 'yaw', 'b'])
         if (Number.isFinite(m.patch[k])) c.pres[k] = m.patch[k];
       dirty.add(c.room);
-    } else if (m.t === 'emit' && (m.topic === 'shot' || m.topic === 'hit')) {
+    } else if (m.t === 'emit' && ['shot', 'hit', 'chat'].includes(m.topic)) {
       if (m.topic === 'hit') { if (Date.now() - c.lh < 200) return; c.lh = Date.now(); }
-      const D = {};
+      let D = {};
+      if (m.topic === 'chat') { if (Date.now() - (c.lc || 0) < 800) return; c.lc = Date.now(); D = { m: String((m.data && m.data.m) || '').replace(/[\u0000-\u001f]/g, '').slice(0, 140) }; if (!D.m) return; } else
       for (const k of ['b', 'x', 'y', 'z', 'vx', 'vy', 'vz'])
         if (m.data && Number.isFinite(m.data[k])) D[k] = m.data[k];
-      const o = JSON.stringify({ t: 'ev', topic: m.topic, data: D, peer: c.id });
+      const o = JSON.stringify({ t: 'ev', topic: m.topic, data: D, peer: c.id, name: c.name });
       for (const x of rooms.get(c.room) || []) if (x !== c && x.ws.readyState === 1) x.ws.send(o);
     }
   });
@@ -105,4 +106,5 @@ setInterval(() => {
   dirty.clear();
 }, 100);
 
+setInterval(() => wss.clients.forEach(w => { try { w.ping(); } catch (e) {} }), 25000);
 srv.listen(PORT, () => console.log('La dernière lumière : http://localhost:' + PORT));
