@@ -1,21 +1,23 @@
 # La dernière lumière — version en ligne
 
-Jeu 3D + serveur de comptes et de parties multijoueur.
+Jeu 3D + serveur de comptes, de parties multijoueur, de voix et de bruitages personnalisés.
 
 ## Lancer chez toi
-1. Installe Node.js 18 ou plus : https://nodejs.org
+1. Installe Node.js (version LTS) : https://nodejs.org
 2. Dans ce dossier : `npm install` puis `node server.js`
-3. Ouvre http://localhost:3000, crée un compte, puis clique sur « Générer un code » et donne-le à tes amis.
+3. Ouvre http://localhost:3000
 
-## Mettre en ligne (pour que n'importe qui crée un compte)
-Utilise un hébergeur Node avec HTTPS (Render, Railway, Fly.io...) :
-- Type de service : « Web Service » Node ; commande de démarrage : `node server.js`
-- Le port est lu dans la variable `PORT` (déjà géré).
-- **Important :** les comptes sont dans `users.json`. Sur un hébergeur gratuit le disque est effacé à chaque redémarrage : ajoute un disque persistant et indique son chemin avec la variable `USERS_FILE` (ex. `/data/users.json`), sinon les comptes seront perdus.
-- HTTPS est nécessaire : sans lui, le navigateur bloque la connexion WebSocket sécurisée.
+## Mettre en ligne
+Sur un hébergeur Node avec HTTPS (Render, Railway, Fly.io…) : commande de démarrage `node server.js`. Pour garder les comptes, il faut un disque persistant et la variable `USERS_FILE` (voir plus bas).
 
-## Sécurité (ce qui est fait / pas fait)
-- Mots de passe stockés hachés (scrypt avec sel), jamais en clair.
-- Limite de tentatives par IP, limite de messages par joueur, pseudos restreints.
-- Pas de récupération de mot de passe ni d'e-mail, et les sessions sont perdues au redémarrage du serveur (il suffit de se reconnecter).
-- Pour un gros public, ajoute un anti-spam (captcha) et une vraie base de données.
+## Voix et bruitages personnalisés (facultatif)
+- **Voix :** dossier `voix/`, un fichier par phrase, nommé `001.mp3`, `002.mp3`… (liste dans `fiche_audio_voix.csv`). Un fichier manquant = voix de synthèse du navigateur.
+- **Bruitages :** dossier `sons/`, noms listés dans `liste_bruitages.md` (`step.mp3`, `shoot.mp3`…). Un fichier manquant = bruitage synthétique.
+- Formats : mp3, ogg, wav, m4a. Après avoir ajouté un fichier sur GitHub, Render redéploie tout seul.
+
+## Variables d’environnement (facultatives)
+- `USERS_FILE` : chemin du fichier des comptes (ex. `/opt/render/project/src/storage/users.json`).
+- `ADMIN_HASH` : empreinte SHA-256 du code administrateur (par défaut, celle fournie avec le jeu).
+
+## Sécurité
+Mots de passe hachés (scrypt), limites de tentatives et de messages, pseudos restreints. Pas de récupération de mot de passe, sessions perdues au redémarrage du serveur.

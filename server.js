@@ -9,6 +9,8 @@ const DB = process.env.USERS_FILE || path.join(__dirname, 'users.json');
 let users = {};
 try { users = JSON.parse(fs.readFileSync(DB, 'utf8')); } catch (e) {}
 const save = () => fs.writeFileSync(DB, JSON.stringify(users));
+const MIME = { '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.m4a': 'audio/mp4' };
+const listDir = d => { try { return fs.readdirSync(path.join(__dirname, d)).filter(f => MIME[path.extname(f).toLowerCase()]); } catch (e) { return []; } };
 const tokens = new Map(), tries = new Map();
 const hash = (p, s) => crypto.scryptSync(p, s, 64).toString('hex');
 const json = (res, c, o) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -54,6 +56,18 @@ const srv = http.createServer(async (req, res) => {
   if (req.url === '/' || req.url === '/index.html') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return fs.createReadStream(path.join(__dirname, 'index.html')).pipe(res);
+  }
+  if (req.url === '/api/voix' || req.url === '/api/sons') {
+    const d = req.url === '/api/voix' ? 'voix' : 'sons', o = {};
+    listDir(d).forEach(f => { o[path.parse(f).name.toLowerCase()] = f; });
+    return json(res, 200, o);
+  }
+  if (req.method === 'GET' && /^\/(voix|sons)\/[\w.-]+$/.test(req.url)) {
+    const f = path.join(__dirname, req.url), ext = path.extname(f).toLowerCase();
+    if (MIME[ext] && fs.existsSync(f)) {
+      res.writeHead(200, { 'Content-Type': MIME[ext], 'Cache-Control': 'public, max-age=3600' });
+      return fs.createReadStream(f).pipe(res);
+    }
   }
   res.writeHead(404); res.end();
 });
