@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>La dernière lumière</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+html,body{margin:0;height:100%;background:#070b1c;overflow:hidden;font-family:Georgia,serif;color:#f3e9d2}
+canvas{display:block}
+#hud{position:fixed;top:14px;left:14px;display:flex;gap:8px;flex-wrap:wrap;font:600 14px system-ui,sans-serif;transition:opacity 1s}#hud span,#obj,#skip{background:rgba(12,16,32,.55);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:6px 12px}#obj{position:fixed;top:14px;right:14px;max-width:250px;border-radius:14px;font:500 13px/1.4 system-ui,sans-serif;transition:opacity 1s}#obj b{display:block;font-size:10px;letter-spacing:2px;color:#e8b96a}#skip{position:fixed;right:16px;bottom:3%;display:none;font:500 12px system-ui,sans-serif;color:#f3e9d2;opacity:.85}kbd{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:2px 8px;margin:0 6px 0 12px;font:600 12px system-ui}
+#sub{position:fixed;left:50%;bottom:9%;transform:translateX(-50%);width:88%;max-width:680px;box-sizing:border-box;padding:14px 20px;text-align:left;font:400 19px/1.5 Georgia,serif;background:rgba(10,14,30,.6);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.14);border-radius:16px;opacity:0;transition:opacity .4s;pointer-events:none}
+#bt,#bb{position:fixed;left:0;right:0;height:0;background:#000;transition:height 1s;pointer-events:none}
+#bt{top:0}#bb{bottom:0}
+body.cin #bt,body.cin #bb{height:11%}
+#ttl{position:fixed;top:38%;width:100%;text-align:center;font-size:42px;letter-spacing:6px;opacity:0;transition:opacity 1s;text-shadow:0 0 20px #e8b96a;pointer-events:none}
+#bar{position:fixed;top:14px;left:50%;transform:translateX(-50%);width:300px;height:10px;border:1px solid #e8b96a;display:none}
+#bar i{display:block;height:100%;background:#d6483a}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(5,8,20,.72);backdrop-filter:blur(14px);text-align:center;padding:24px;box-sizing:border-box}
+#menu h1{font-weight:300;font-size:38px;letter-spacing:6px;text-transform:uppercase;margin:0}
+#menu p{max-width:520px;line-height:1.6;margin:0;opacity:.85}
+button,select{font:500 15px system-ui,sans-serif;color:#f3e9d2;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:11px 22px;cursor:pointer;max-width:520px;transition:.2s}
+button:hover:not(:disabled){background:rgba(232,185,106,.25);border-color:#e8b96a}button:disabled{opacity:.35;cursor:default}
+select option{color:#000}
+label{display:flex;gap:14px;align-items:center;justify-content:space-between;width:340px}
+</style></head><body>
+<div id="hud"></div><div id="obj"></div><button id="skip" onclick="skipLine(1)">⏎ Passer · ⇧⏎ tout passer</button><div id="bar"><i></i></div><div id="ttl"></div><div id="sub"></div><div id="bt"></div><div id="bb"></div><div id="menu"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const S={mus:.5,sfx:.7,voc:1,ctl:'kb',admin:false};
+let bi=0,fight=false,state='menu',bk='title()';
+// ---------- audio
+const AC=new(window.AudioContext||window.webkitAudioContext)(),mg=AC.createGain(),sg=AC.createGain();
+mg.connect(AC.destination);sg.connect(AC.destination);mg.gain.value=S.mus;sg.gain.value=S.sfx;
+const SC=[[196,[0,2,4,7,9]],[147,[0,1,4,5,7]],[165,[0,2,3,7,8]],[131,[0,2,3,5,7]],[174,[0,2,4,6,9]],[220,[0,2,4,7,9]]],LAST=5,TOT=15;
+function nt(f,t,d,g,ty){const o=AC.createOscillator(),e=AC.createGain();o.type=ty||'sine';o.frequency.value=f;e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(g,t+d*.3);e.gain.linearRampToValueAtTime(0,t+d);o.connect(e);e.connect(mg);o.start(t);o.stop(t+d)}
+setInterval(()=>{if(AC.state!=='running')return;const[r,sc]=SC[bi],t=AC.currentTime,f=n=>r*Math.pow(2,n/12);
+[0,2,4].forEach(i=>nt(f(sc[i])/2,t,6,.06));
+for(let i=0;i<4;i++)nt(f(sc[Math.random()*5|0])*2,t+i*(fight?.5:1),fight?1:2.5,.04,'triangle');
+if(fight)for(let i=0;i<4;i++)nt(f(sc[0])/4,t+i,.5,.1,'sawtooth')},4000);
+function noise(fr,g){const n=2200,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);const s=AC.createBufferSource(),f=AC.createBiquadFilter(),e=AC.createGain();s.buffer=b;f.frequency.value=fr;e.gain.value=g;s.connect(f);f.connect(e);e.connect(sg);s.start()}
+function zap(f,d,ty){const o=AC.createOscillator(),e=AC.createGain(),t=AC.currentTime;o.type=ty||'square';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f/4,t+d);e.gain.setValueAtTime(.15,t);e.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(e);e.connect(sg);o.start(t);o.stop(t+d)}
+// ---------- voix
+const VC={N:[.8,.92,0],P:[.5,.8,1],R:[1.9,1.15,2],G:[.1,.7,3]},NM={N:'',P:'Papa',R:'Renard',G:'Le Gardien'};
+let skipR=null,skipA=false;function skipLine(all){if(all)skipA=true;try{speechSynthesis.cancel()}catch(e){}if(skipR)skipR()}
+function speak(w,t){return new Promise(res=>{let d=0,tm;const fin=()=>{if(d)return;d=1;clearTimeout(tm);skipR=null;res()},ms=Math.max(2800,t.length*85);skipR=fin;if(skipA)return fin();tm=setTimeout(fin,ms+800);
+if(!window.speechSynthesis||!S.voc){clearTimeout(tm);tm=setTimeout(fin,ms);return}
+const u=new SpeechSynthesisUtterance(t),vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('fr')),c=VC[w];
+u.lang='fr-FR';if(vs.length)u.voice=vs[c[2]%vs.length];u.pitch=c[0];u.rate=c[1];u.volume=S.voc;u.onend=fin;u.onerror=fin;speechSynthesis.speak(u)})}
+async function talk(L,sub){const el=$('sub'),sk=$('skip');skipA=false;sk.style.display='block';for(const[w,t]of L){if(skipA)break;if(sub){el.innerHTML=(NM[w]?'<b style="color:#e8b96a">'+NM[w]+'</b><br>':'')+t;el.style.opacity=1}await speak(w,t);el.style.opacity=0;if(!skipA)await sleep(250)}sk.style.display='none';skipA=false}
+// ---------- scène
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x070b1c);scene.fog=new THREE.FogExp2(0x070b1c,.014);
+const cam=new THREE.PerspectiveCamera(70,innerWidth.valueOf()/innerHeight,.1,500);scene.add(cam);
+const ren=new THREE.WebGLRenderer({antialias:true});ren.setSize(innerWidth,innerHeight);let qr=Math.min(devicePixelRatio,1.5),fa=.016;ren.setPixelRatio(qr);
+const cv=ren.domElement;document.body.prepend(cv);
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)});
+scene.add(new THREE.HemisphereLight(0x4a5c99,0x142014,.5));
+const ml=new THREE.DirectionalLight(0x8ea0e0,.55);ml.position.set(-40,80,-60);scene.add(ml);
+const bossL=new THREE.PointLight(0xffffff,0,40);scene.add(bossL);const lantern=new THREE.PointLight(0xffc070,1.5,30);lantern.position.set(.3,-.2,-.5);cam.add(lantern);
+const lampMesh=new THREE.Mesh(new THREE.SphereGeometry(.09,12,12),new THREE.MeshBasicMaterial({color:0xffd9a0}));lampMesh.position.set(.35,-.32,-.7);cam.add(lampMesh);
+const sp=[];for(let i=0;i<700;i++){const a=Math.random()*6.283,b=Math.random()*1.4+.05;sp.push(Math.cos(a)*Math.cos(b)*400,Math.sin(b)*400,Math.sin(a)*Math.cos(b)*400)}
+const sgm=new THREE.BufferGeometry();sgm.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));
+scene.add(new THREE.Points(sgm,new THREE.PointsMaterial({size:1.6,fog:false})));
+const moon=new THREE.Mesh(new THREE.SphereGeometry(14,24,24),new THREE.MeshBasicMaterial({color:0xe8eeff,fog:false}));moon.position.set(-160,200,-300);scene.add(moon);
+const noi=(x,z)=>Math.sin(x*.05)*Math.cos(z*.045)*3+Math.sin(x*.13+z*.09)*.8;
+const H=(x,z)=>{let h=noi(x,z)*[.8,2,1.2,1.5,1.7,.3][bi];if(bi===LAST)h+=16*Math.exp(-(x*x+(z+62)*(z+62))/1500);return h-Math.max(0,Math.hypot(x,z)-85)*.35};
+const gg=new THREE.PlaneGeometry(260,260,110,110);gg.rotateX(-Math.PI/2);
+const gm=new THREE.MeshStandardMaterial({flatShading:true,roughness:1}),tm=new THREE.MeshStandardMaterial({flatShading:true});
+scene.add(new THREE.Mesh(gg,gm));
+function terr(){const p=gg.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,H(p.getX(i),p.getZ(i)));p.needsUpdate=true;gg.computeVertexNormals()}
+const sea=new THREE.Mesh(new THREE.PlaneGeometry(1400,1400).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:0x0b1c3f,roughness:.25,metalness:.3}));sea.position.y=-3;scene.add(sea);
+const trees=new THREE.InstancedMesh(new THREE.ConeGeometry(2.2,8,6),tm,170),dm=new THREE.Object3D();scene.add(trees);
+// phare
+const lh=new THREE.Group();
+for(let i=0;i<4;i++){const m=new THREE.Mesh(new THREE.CylinderGeometry(2.8-i*.18,3-i*.18,5,16),new THREE.MeshStandardMaterial({color:i%2?0xb8362e:0xe9e4d6}));m.position.y=2.5+i*5;lh.add(m)}
+const lroom=new THREE.Mesh(new THREE.CylinderGeometry(1.7,1.7,2.4,16),new THREE.MeshStandardMaterial({color:0x222a3a,emissive:0xffb050,emissiveIntensity:0}));lroom.position.y=21.2;lh.add(lroom);
+const roof=new THREE.Mesh(new THREE.ConeGeometry(2.4,2.4,16),new THREE.MeshStandardMaterial({color:0x2a2a33}));roof.position.y=23.7;lh.add(roof);
+const lampL=new THREE.PointLight(0xffe0a0,0,160);lampL.position.y=22;lh.add(lampL);
+const beamG=new THREE.Group();beamG.position.y=21.2;lh.add(beamG);
+const beam=new THREE.Mesh(new THREE.ConeGeometry(5,90,20,1,true),new THREE.MeshBasicMaterial({color:0xffe6a8,transparent:true,opacity:0,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,depthWrite:false,fog:false}));
+beam.rotation.z=Math.PI/2;beam.position.x=45;beamG.add(beam);scene.add(lh);
+// navire
+const ship=new THREE.Group();
+[[4,1.4,11,0,0,0,0x4a2f1c],[.25,10,.25,0,5,0,0x2a1a10],[.1,6.5,4.5,0,5.5,.4,0xe9e0c8]].forEach(a=>{const m=new THREE.Mesh(new THREE.BoxGeometry(a[0],a[1],a[2]),new THREE.MeshStandardMaterial({color:a[6],emissive:a[6]==0xe9e0c8?0x332a18:0}));m.position.set(a[3],a[4],a[5]);ship.add(m)});
+const sl=new THREE.PointLight(0xffc070,1.2,25);sl.position.y=3;ship.add(sl);ship.position.set(40,-2.4,-260);ship.visible=false;scene.add(ship);
+// renard & arène
+const fox=new THREE.Group(),fm=new THREE.MeshStandardMaterial({color:0xe07a2b,emissive:0x3a1a05});
+[[.8,.7,1.6,0,.6,0],[.6,.55,.6,0,.95,.95],[.3,.3,1.1,0,.6,-1.3]].forEach(a=>{const m=new THREE.Mesh(new THREE.BoxGeometry(a[0],a[1],a[2]),fm);m.position.set(a[3],a[4],a[5]);fox.add(m)});scene.add(fox);
+const BA={x:0,z:-55},arena=new THREE.Mesh(new THREE.TorusGeometry(9,.25,8,48).rotateX(Math.PI/2),new THREE.MeshBasicMaterial({color:0xff9a4a}));scene.add(arena);
+// ---------- données
+const BI=[
+{s:0x070b1c,f:.014,g:0x1f3d2b,t:0x10281c,i:""},
+{s:0x2b1709,f:.012,g:0x9a7640,t:0x6b4a22,i:"Le désert d’ambre. Le sable est encore tiède du jour."},
+{s:0x0c1a33,f:.016,g:0xd5e4f0,t:0xa9c6dd,i:"Les plaines de givre. Ton souffle devient fumée."},
+{s:0x102018,f:.022,g:0x2c4a3a,t:0x1d3a30,i:"Les marais de brume. L’eau murmure ton nom."},
+{s:0x1a0f33,f:.012,g:0x4a3a7a,t:0x9a7aff,i:"La cité de cristal. Chaque pas résonne comme une cloche."},
+{s:0x070b1c,f:.012,g:0x1f3d2b,t:0x10281c,i:"La falaise. Là-haut, le phare, noir contre les étoiles."}];
+const LN=[[['N',"Ton père allumait le phare chaque soir, avant même la nuit."],['P',"Une lumière ne sert à rien si personne ne la voit, Elia."],['N',"La nuit de la tempête, le phare s’est éteint. Son bateau n’est jamais rentré."]],
+[['N',"Il t’a appris à lire les étoiles, assis sur le sable tiède."],['P',"Quand tu auras peur, cherche l’étoile la plus brillante, et marche vers elle."],['N',"Pendant sept ans, tu as cessé de regarder le ciel."]],
+[['N',"Le froid t’a vidée de tes larmes. Il n’en reste que de la glace."],['P',"Je reviendrai dès que je verrai la lumière. Je te le promets."],['N',"Tu comprends enfin : il n’a jamais cessé de croire au retour."]],
+[['N',"Dans la brume, ta mère chantait pour te rassurer quand la mer grondait."],['P',"Même perdue, tu retrouveras ton chemin. Tu as toujours su."],['N',"Tu avais cru que tout le monde était parti. Il y avait la brume, et tu t’y es cachée."]],
+[['N',"Chaque cristal garde un instant : un rire sur le quai, un goûter, le bruit des vagues."],['P',"Je n’ai jamais eu peur de la mer. J’avais peur de te laisser seule."],['N',"Tu n’as pas perdu ton père. Tu as perdu l’habitude d’espérer."]]];
+const FX=[[['R',"Psst ! Tu portes une lanterne… Personne n’en a porté depuis des années."],['R',"Je suis Renard. Ramasse les lueurs dorées : ce sont des souvenirs. Mais méfie-toi du Gardien."]],
+[['R',"Tu es encore là ! Le désert avale ceux qui oublient pourquoi ils marchent."],['R',"Trois souvenirs encore, et le Scorpion te laissera peut-être passer."]],
+[['R',"Brrr ! Le froid, c’est mon pire ennemi. Méfie-toi de la Tempête."],['R',"Si tu as tout gardé, ton père pourra te retrouver."]],
+[['R',"Oh, la brume… Reste près de ma queue, Elia, et ne réponds pas aux voix."],['R',"Elles imitent ceux qu’on aime. Mais toi, tu sais qui tu cherches."]],
+[['R',"Cet endroit retient les souvenirs. Prends les tiens avant qu’il ne les garde."],['R',"Après ça, il n’y a plus que la falaise. Je ne pourrai pas t’y suivre."]]];
+const BS=[["LE GARDIEN DES RONCES",[['G',"Qui ose réveiller la forêt ?"],['N',"Ne recule pas, Elia. Ta lanterne est une arme."]]],
+["LE SCORPION DE VERRE",[['G',"Ton souvenir brille… donne-le-moi."]]],
+["LA TEMPÊTE",[['G',"C’est moi qui ai pris son bateau. Je n’ai rien à rendre."],['R',"Ne l’écoute pas, Elia !"]]],
+["LA MÈRE DES BRUMES",[['G',"Reste dans la brume… on y est si bien…"],['N',"Ne l’écoute pas. Avance vers la lumière de ta lanterne."]]],
+["LE ROI DE CRISTAL",[['G',"Chaque souvenir est à moi. Tu ne repartiras pas."],['R',"Elia, brille plus fort que lui !"]]]];
+const BE=[[['G',"Tu… brilles trop fort…"],['N',"La forêt se tait enfin. Un chemin s’ouvre vers le désert."]],
+[['G',"Alors… il reste de l’espoir… au bout du sable."],['N',"Le verre se brise en mille étoiles. Devant toi, les plaines de givre."]],
+[['G',"La mer… te rend… ce que j’ai pris."],['N',"Les nuages se déchirent. Plus bas, une brume épaisse t’appelle."]],
+[['G',"Dans la brume… tu étais seule… tu l’es encore…"],['N',"La brume se lève. Elia, tu n’es plus seule : tu as ta lanterne."]],
+[['G',"Brise-moi… et le phare… s’ouvrira…"],['N',"Le cristal éclate en mille notes. Au loin, un phare t’attend."]]];
+// ---------- état
+let px=0,pz=48,fy=0,yaw=0,pitch=0,hp=5,coins=0,tot=0,essB=0,am=10,cd=0,regen=0,inv=0,lit=0,stepT=0,bh=0,bmax=1,bt=0,fireT=2,hintT=0,ct=0,cf=null,boss=null,shipGo=false,locked=false,everLocked=false,drag=false,foxDone=false,pp=false,orbs=[],cA=[],mon=[];
+const mg2=new THREE.IcosahedronGeometry(.9,0),mmat=new THREE.MeshStandardMaterial({color:0x552233,emissive:0x661122,flatShading:true}),keys={},pr=[],UP=new THREE.Vector3(0,1,0);
+const cg=new THREE.CylinderGeometry(.35,.35,.1,12).rotateX(Math.PI/2),mbC=new THREE.MeshBasicMaterial({color:0xffcc33}),mbG=new THREE.MeshBasicMaterial({color:0xffd37a}),og=new THREE.SphereGeometry(.38,16,16);const hm=new THREE.MeshBasicMaterial({color:0xffd37a,transparent:true,opacity:.22,depthWrite:false});
+function load(i){bi=i;const b=BI[i];scene.background.set(b.s);scene.fog.color.set(b.s);scene.fog.density=b.f;gm.color.set(b.g);tm.color.set(b.t);terr();
+let t=0;while(t<170){const x=(Math.random()-.5)*190,z=(Math.random()-.5)*190;if(Math.hypot(x,z)>82||Math.hypot(x,z+62)<10||Math.hypot(x,z-48)<8||Math.hypot(x,z+55)<12)continue;const s=.7+Math.random()*.9,sy=i==1?s*.5:s;dm.position.set(x,H(x,z)+3.6*sy,z);dm.scale.set(s,sy,s);dm.updateMatrix();trees.setMatrixAt(t++,dm.matrix)}trees.instanceMatrix.needsUpdate=true;
+orbs.forEach(o=>scene.remove(o));orbs=[];cA.forEach(o=>scene.remove(o));cA=[];
+if(i<LAST)[[-14,22],[16,-2],[-16,-30]].forEach((p,k)=>{const o=new THREE.Mesh(og,mbG);{const h=new THREE.Mesh(og,hm);h.scale.setScalar(2.6);o.add(h)}o.position.set(p[0],H(p[0],p[1])+1.6,p[1]);o.userData={k,y:o.position.y};scene.add(o);orbs.push(o)});
+for(let k=0;k<14;k++){const x=(Math.random()-.5)*50,z=40-Math.random()*95,c=new THREE.Mesh(cg,mbC);c.position.set(x,H(x,z)+1,z);scene.add(c);cA.push(c)}
+fox.visible=i<LAST;fox.position.set(5,H(5,38),38);arena.visible=i<LAST;arena.position.set(BA.x,H(BA.x,BA.z)+.3,BA.z);lh.visible=i==LAST;lh.position.set(0,H(0,-62)-1,-62);
+px=0;pz=48;fy=0;essB=0;foxDone=i==LAST;fight=false;mon.forEach(m=>scene.remove(m));mon=[];if(i<LAST)for(let k=0;k<6+i;k++){let x,z;do{x=(Math.random()-.5)*70;z=30-Math.random()*85}while(Math.hypot(x-BA.x,z-BA.z)<14);const m=new THREE.Mesh(mg2,mmat);m.userData.hp=2;m.position.set(x,H(x,z)+1,z);scene.add(m);mon.push(m)}if(i>0)talk([['N',b.i]],false)}
+let hk='';function hud(){const o=!foxDone&&bi<LAST?'Va parler à Renard, le renard orange.':fight?'Vide la barre de vie du boss avec ta lanterne.':bi==LAST?'Monte au phare et fais ton choix.':essB<3?'Trouve les souvenirs dorés ✦ ('+essB+'/3).':'Avance dans le cercle orange : le boss t’attend.';const h='<span>'+'♥'.repeat(Math.max(0,hp))+'</span><span>✦ '+tot+'/'+TOT+'</span><span>● '+(S.admin?'∞':coins)+'</span><span>☄ '+(S.admin?'∞':am)+'</span>'+(room&&mp&&peers.length?'<span>👥 '+(peers.length+1)+'</span>':'')+'¦'+o;if(h===hk)return;hk=h;const p=h.split('¦');$('hud').innerHTML=p[0];$('obj').innerHTML='<b>OBJECTIF</b>'+p[1]}
+// ---------- menus
+function menu(h){$('menu').innerHTML=h;$('menu').style.display='flex';if(document.exitPointerLock)document.exitPointerLock()}
+function hide(){$('menu').style.display='none'}
+function cin(on){document.body.classList.toggle('cin',!!on);$('hud').style.opacity=on?0:1;$('obj').style.opacity=on?0:1}
+function title(){state='menu';menu(`<h1>La dernière lumière</h1><p>Le phare est éteint depuis sept ans. Cette nuit, tu pars le rallumer.</p><p style="font-size:14px;opacity:.6">Mets le son : l’histoire se raconte à voix haute.<br><kbd>ZQSD</kbd>marcher<kbd>Souris</kbd>viser<kbd>E</kbd>tirer<kbd>Maj</kbd>courir<kbd>Entrée</kbd>passer les dialogues<kbd>Échap</kbd>pause</p>${mpBox('title()')}<button onclick="start()">Commencer</button><button onclick="opts('title()')">Réglages</button>`)}
+function start(){AC.resume();hide();state='play';try{cv.requestPointerLock()}catch(e){}talk([['N',"Tu t’appelles Elia. Ce soir, tu pars retrouver la lumière de ton père."]],false)}
+function resume(){hide();state='play';try{cv.requestPointerLock()}catch(e){}}
+function pause(){if(state!=='play')return;state='pause';pmenu()}
+function pmenu(){menu(`<h1 style="font-size:30px">Pause</h1><button onclick="resume()">Reprendre</button><button onclick="opts('pmenu()')">Réglages</button>`)}
+function opts(b){bk=b;const r=(l,k,fn)=>`<label>${l}<input type=range min=0 max=1 step=.05 value=${S[k]} oninput="S.${k}=+this.value;${fn}"></label>`;
+menu(`<h1 style="font-size:30px">Réglages</h1>${r('Musique','mus','mg.gain.value=S.mus')}${r('Effets','sfx','sg.gain.value=S.sfx')}${r('Voix','voc','')}
+<label>Contrôle<select onchange="S.ctl=this.value"><option value=kb ${S.ctl=='kb'?'selected':''}>Clavier + souris</option><option value=pad ${S.ctl=='pad'?'selected':''}>Manette</option></select></label>
+${mpBox('opts(bk)')}
+<button onclick="bots=!bots;opts(bk)">Compagnons bots (Heidi, Lune) : ${bots?'ACTIVÉS':'désactivés'}</button>
+<button ${room?'':'disabled'} onclick="mp=!mp;if(room&&!mp)room.presence({b:-1});opts(bk)">${room?'Multijoueur : '+(mp?'ACTIVÉ':'désactivé')+' ('+(peers.length+1)+' joueur'+(peers.length?'s':'')+')':'Multijoueur indisponible ici'}</button>
+<button onclick="S.admin=!S.admin;if(S.admin)hp=5;fy=0;opts(bk)">Mode administrateur : ${S.admin?'ACTIVÉ':'désactivé'}</button>
+<p style="font-size:13px;opacity:.6">Administrateur : vol (Espace/C ou RB/LB), pièces, flammes et vie illimités. Manette : stick gauche marcher, droit regarder, RT tirer, Start pause.</p><button onclick="${b}">Retour</button>`)}
+// ---------- combat
+const PC={};function mkP(p,v,c,r,own,vis){const k=r+'_'+c,q=PC[k]||(PC[k]=[new THREE.SphereGeometry(r,8,8),new THREE.MeshBasicMaterial({color:c})]),m=new THREE.Mesh(q[0],q[1]);m.position.copy(p);scene.add(m);pr.push({m,v,own,t:0,vis})}
+function shoot(){if(cd>0||(am<1&&!S.admin))return;cd=.3;if(!S.admin)am--;const d=new THREE.Vector3();cam.getWorldDirection(d);const p0=cam.position.clone().addScaledVector(d,1);d.multiplyScalar(45);mkP(p0,d,0xffd37a,.18,true);if(room&&mp)room.emit('shot',{b:bi,x:p0.x,y:p0.y,z:p0.z,vx:d.x,vy:d.y,vz:d.z});zap(900,.15)}
+function hurt(){if(S.admin||inv>0)return;hp--;inv=1.2;noise(300,.8);if(hp<=0){hp=5;bh=bmax;px=0;pz=-30;pr.forEach(p=>scene.remove(p.m));pr.length=0;talk([['N',"Relève-toi, Elia."]],false)}}
+async function startBoss(){state='cin';cin(1);const c=[0x2f7a3a,0x9fe8ff,0xdfe8ff,0x66ffaa,0xff77ee][bi];
+boss=new THREE.Mesh([new THREE.IcosahedronGeometry(3,1),new THREE.OctahedronGeometry(3.4),new THREE.DodecahedronGeometry(3.6),new THREE.TorusKnotGeometry(2.4,.9,64,8),new THREE.IcosahedronGeometry(4.4,0)][bi],new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:.5,flatShading:true}));
+bossL.color.set(c);bossL.intensity=2;bossL.position.set(BA.x,H(BA.x,BA.z)+5,BA.z);boss.position.set(BA.x,H(BA.x,BA.z)+5,BA.z);scene.add(boss);bmax=bh=[14,20,26,32,40][bi];
+cf=t=>{const a=1+t*.35;cam.position.set(BA.x+Math.cos(a)*18,H(BA.x,BA.z)+6+Math.min(t,8)*.6,BA.z+Math.sin(a)*18);cam.lookAt(boss.position)};ct=0;
+$('ttl').textContent=BS[bi][0];$('ttl').style.opacity=1;setTimeout(()=>$('ttl').style.opacity=0,4000);zap(100,1.5,'sawtooth');
+await talk(BS[bi][1],true);await sleep(600);cf=null;cin(0);fight=true;fireT=2;bt=0;$('bar').style.display='block';state='play'}
+async function bossDead(){fight=false;$('bar').style.display='none';state='cin';cin(1);pr.forEach(p=>scene.remove(p.m));pr.length=0;
+cf=t=>{boss.scale.setScalar(1+t*.5);boss.rotation.y+=.1;bossL.intensity=2+t*6;const a=1+t*.4;cam.position.set(BA.x+Math.cos(a)*20,H(BA.x,BA.z)+7,BA.z+Math.sin(a)*20);cam.lookAt(boss.position)};ct=0;zap(80,1.2,'sawtooth');
+await talk(BE[bi],true);await sleep(800);bossL.intensity=0;scene.remove(boss);boss=null;cf=null;cin(0);load(bi+1);state='play'}
+async function foxTalk(){state='talk';await talk(FX[bi],true);foxDone=true;state='play'}
+function showChoice(){state='choice';menu(`<h1 style="font-size:30px">Au pied du phare</h1><p>La lampe est vide. Il lui faut une flamme, et ta lanterne brûle de tout ce que tu portes.</p><button onclick="endg('A')">Donner ta lanterne au phare et devenir sa lumière</button><button onclick="endg('B')" ${tot==TOT?'':'disabled'}>${tot==TOT?'Rallumer le phare avec les souvenirs de ton père':'Rallumer le phare avec tous les souvenirs (il t’en manque)'}</button>`)}
+async function endg(k){hide();cin(1);state='end';px=0;pz=-51;ship.visible=true;
+await talk([['N',"Tu montes, marche après marche, jusqu’à la lampe."]],true);
+if(k=='A'){await talk([['N',"Tu tends ta lanterne. La flamme glisse hors du verre, et te traverse."]],true);lantern.intensity=0;lampMesh.visible=false}else await talk([['N',"Chaque souvenir s’élève de ta lanterne et vient se poser dans la lampe."]],true);
+lit=1;shipGo=true;zap(300,2,'sine');
+await talk([['N',"Le phare s’embrase. Au loin, après sept ans d’attente, une voile avance vers la lumière."]],true);await sleep(6000);
+if(k=='A')await talk([['P',"J’ai vu la lumière, ma grande. Merci."],['N',"Il ne te voit plus, mais il sait. Depuis, les marins disent que le phare brille parfois comme une enfant qui sourit."]],true);
+else await talk([['P',"J’ai vu la lumière, Elia. Je suis rentré."],['N',"Tu cours, la lanterne encore chaude dans la main. Cette nuit-là, la mer a rendu ce qu’elle avait pris."]],true);
+menu(`<h1>Fin</h1><p>${k=='A'?'Fin lumineuse : le sacrifice':'Fin heureuse : le retour'}</p><button onclick="location.reload()">Rejouer</button>`)}
+// ---------- entrées
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Enter')skipLine(e.shiftKey);if(e.code==='Escape'||e.code==='KeyP')pause()});
+addEventListener('keyup',e=>keys[e.code]=false);
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===cv;if(locked)everLocked=true;else if(state==='play'&&S.ctl==='kb'&&everLocked)pause()});
+cv.addEventListener('mousedown',()=>{drag=true;if(state==='play'&&!locked){try{cv.requestPointerLock()}catch(e){}}if(state==='play'&&locked&&S.ctl==='kb')shoot()});
+addEventListener('mouseup',()=>drag=false);
+addEventListener('mousemove',e=>{if(state!=='play'||!(locked||drag)||S.ctl!=='kb')return;yaw-=e.movementX*.0025;pitch=Math.max(-1.2,Math.min(1.2,pitch-e.movementY*.0025))});
+// ---------- boucle
+let room=null,peers=[],mp=true,lastP=0;const av=new Map();
+const pcol=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return new THREE.Color('hsl('+h+',70%,60%)')};
+function mkAv(id){const g=new THREE.Group(),c=pcol(id),m=new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:.5});const b=new THREE.Mesh(new THREE.CylinderGeometry(.35,.5,1.4,10),m);b.position.y=.7;const h=new THREE.Mesh(new THREE.SphereGeometry(.35,12,12),m);h.position.y=1.7;const l=new THREE.Mesh(new THREE.SphereGeometry(.12,8,8),new THREE.MeshBasicMaterial({color:0xffd9a0}));l.position.set(.5,1,.3);g.add(b,h,l);scene.add(g);return g}
+let lobby=null,unsub=[],code='',pseudo='Joueur'+(Math.random()*900+100|0);try{pseudo=localStorage.getItem('pseudo')||pseudo}catch(e){}
+function wire(r){unsub.forEach(f=>f());unsub=[];peers=[];av.forEach(g=>scene.remove(g));av.clear();room=r;
+unsub.push(room.onPeers(ch=>{peers=ch.peers.filter(p=>!p.isMe);const ids=new Set(peers.map(p=>p.peer));av.forEach((g,k)=>{if(!ids.has(k)){scene.remove(g);av.delete(k)}})}));
+unsub.push(room.on('shot',m=>{const d=m.data;if(m.isMe||!mp||!d||d.b!==bi)return;mkP(new THREE.Vector3(d.x,d.y,d.z),new THREE.Vector3(d.vx,d.vy,d.vz),0x8ad0ff,.16,false,true)}));
+unsub.push(room.on('hit',m=>{if(!m.isMe&&mp&&fight&&m.data&&m.data.b===bi)bh--}));room.presence({name:pseudo});if(state==='menu')title()}
+(async()=>{try{lobby=await claude.use('room')}catch(e){lobby=null}if(lobby)wire(lobby)})();
+async function joinCode(c){c=(c||'').toLowerCase().replace(/[^a-z0-9_.-]/g,'').slice(0,40);if(!lobby)return;if(room!==lobby){try{await room.leave()}catch(e){}}
+if(!c){code='';wire(lobby);return}try{wire(await lobby.join('g-'+c));code=c}catch(e){code='';wire(lobby)}}
+function setPs(v){pseudo=(v||'Joueur').replace(/[^\wÀ-ÿ -]/g,'').slice(0,16)||'Joueur';try{localStorage.setItem('pseudo',pseudo)}catch(e){}if(room)room.presence({name:pseudo})}
+function mpBox(b){return `<label>Pseudo<input id=ps maxlength=16 value="${pseudo.replace(/[^\wÀ-ÿ -]/g,'')}" style="width:150px" onchange="setPs(this.value)"></label>
+<label>Code de partie<input id=cd2 maxlength=20 value="${code}" placeholder="ex : fox42" style="width:150px"></label>
+<button onclick="joinCode($('cd2').value).then(()=>${b})">Rejoindre / créer la partie</button>
+<button onclick="joinCode(Math.random().toString(36).slice(2,8)).then(()=>${b})">Générer un code</button>
+<p style="font-size:13px">${room?(code?'Partie <b>'+code+'</b> · '+(peers.length+1)+' joueur(s). Donne ce code à tes amis.':'Salon commun (tous les joueurs connectés)'):'Multijoueur indisponible ici (page ouverte hors de claude.ai ou non partagée avec toi)'}</p>`}
+let bots=true;const BN=['Heidi','Lune'],bot=[];
+function lbl(t){const c=document.createElement('canvas');c.width=256;c.height=64;const x=c.getContext('2d');x.font='36px Georgia';x.fillStyle='#fff';x.textAlign='center';x.fillText(t,128,44);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));s.scale.set(3,.75,1);s.position.y=2.6;return s}
+BN.forEach((n,i)=>{const g=mkAv(n+'x');g.add(lbl(n));g.userData={t:i*2,sh:1+i,k:0};g.position.set(i?-4:4,0,45);bot.push(g)});
+load(0);title();const clock=new THREE.Clock();
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05),T=clock.elapsedTime;fa=fa*.95+dt*.05;if(fa>.026&&qr>.7){qr=Math.max(.7,qr-.1);ren.setPixelRatio(qr);ren.setSize(innerWidth,innerHeight);fa=.016}
+if(state==='play'){
+let f=0,s=0,run=false,fl=0,sh=false;
+if(S.ctl==='pad'){const g=navigator.getGamepads&&[...navigator.getGamepads()].find(x=>x);if(g){const a=i=>Math.abs(g.axes[i])>.15?g.axes[i]:0,b=i=>g.buttons[i]&&g.buttons[i].pressed;f=-a(1);s=a(0);yaw-=a(2)*2.4*dt;pitch=Math.max(-1.2,Math.min(1.2,pitch-a(3)*1.6*dt));run=b(1);sh=b(7)||b(0);fl=(b(5)?1:0)-(b(4)?1:0);if(b(9)&&!pp)pause();pp=b(9)}}
+else{if(keys.ArrowLeft)yaw+=1.8*dt;if(keys.ArrowRight)yaw-=1.8*dt;if(keys.ArrowUp)pitch=Math.min(1.2,pitch+1.2*dt);if(keys.ArrowDown)pitch=Math.max(-1.2,pitch-1.2*dt);
+f=(keys.KeyW||keys.KeyZ?1:0)-(keys.KeyS?1:0);s=(keys.KeyD?1:0)-(keys.KeyA||keys.KeyQ?1:0);run=keys.ShiftLeft||keys.ShiftRight;sh=keys.KeyE;fl=(keys.Space?1:0)-(keys.KeyC?1:0)}
+const m=Math.hypot(f,s);
+if(m>.01){const n=Math.max(1,m),v=(run?9:5)*dt;px+=(-Math.sin(yaw)*f+Math.cos(yaw)*s)/n*v;pz+=(-Math.cos(yaw)*f-Math.sin(yaw)*s)/n*v;stepT+=dt;if(stepT>(run?.28:.42)&&fy<.5){stepT=0;noise([700,1200,2500,500,2000,600][bi],.5)}}
+const r=Math.hypot(px,pz);if(r>88){px*=88/r;pz*=88/r}
+if(S.admin)fy=Math.max(0,fy+fl*10*dt);else fy=0;
+if(sh)shoot();cd-=dt;inv-=dt;regen+=dt;if(regen>1.2){regen=0;am=Math.min(10,am+1)}hintT-=dt;
+orbs.forEach(o=>{if(o.visible&&Math.hypot(o.position.x-px,o.position.z-pz)<2.6){o.visible=false;o.children[0].intensity=0;const l=LN[bi][o.userData.k];essB++;tot++;zap(1200,.5,'sine');talk([l],l[0]!=='N')}});
+cA.forEach(c=>{if(c.visible&&Math.hypot(c.position.x-px,c.position.z-pz)<2){c.visible=false;coins++;zap(1600,.1,'sine');if(coins%10==0)hp=Math.min(5,hp+1)}});
+if(!foxDone&&Math.hypot(fox.position.x-px,fox.position.z-pz)<6)foxTalk();
+if(bi<LAST&&!fight&&Math.hypot(px-BA.x,pz-BA.z)<12){if(essB>=3)startBoss();else if(hintT<=0){hintT=9;talk([['N',"Il te manque des souvenirs avant d’avancer."]],false)}}
+if(bi==LAST&&Math.hypot(px,pz+62)<8)showChoice();
+for(let i=mon.length-1;i>=0;i--){const m=mon[i],dx=px-m.position.x,dz=pz-m.position.z,d=Math.hypot(dx,dz);if(d<28&&d>1.6){m.position.x+=dx/d*3.2*dt;m.position.z+=dz/d*3.2*dt}m.position.y=H(m.position.x,m.position.z)+1+Math.sin(T*4+i)*.2;m.rotation.y+=dt*2;if(d<1.8)hurt()}
+if(fight&&boss){bt+=dt;const k=bi==1||bi==3?Math.sin(bt*.8)*14:bi==2?Math.cos(bt*.6)*16:bi==4?Math.sin(bt*1.1)*18:0;boss.position.set(BA.x+k,H(BA.x,BA.z)+5+Math.sin(bt*2),BA.z+(bi>=2?Math.sin(bt*.6)*10:0));bossL.position.copy(boss.position);boss.rotation.y+=dt;
+boss.material.emissiveIntensity+=(.5-boss.material.emissiveIntensity)*dt*5;
+fireT-=dt;if(fireT<=0){fireT=[2.2,1.8,1.2,1.6,1.1][bi];const d=cam.position.clone().sub(boss.position).normalize(),n=[1,3,1,3,5][bi];for(let q=0;q<n;q++)mkP(boss.position.clone(),d.clone().applyAxisAngle(UP,(q-(n-1)/2)*.28).multiplyScalar([14,16,20,17,22][bi]),0xff4a3a,.5,false);zap(150,.3,'sawtooth')}
+$('bar').children[0].style.width=Math.max(0,bh/bmax*100)+'%';if(bh<=0)bossDead()}
+for(let i=pr.length-1;i>=0;i--){const p=pr[i];p.m.position.addScaledVector(p.v,dt);p.t+=dt;let dead=p.t>3.5;
+if(p.own&&boss&&fight&&p.m.position.distanceTo(boss.position)<3.6){bh--;if(room&&mp)room.emit('hit',{b:bi});boss.material.emissiveIntensity=2.5;zap(220,.2);dead=true}
+if(!p.own&&!p.vis&&p.m.position.distanceTo(cam.position)<1.3){hurt();dead=true}if(p.own&&!dead)for(const m of mon){if(p.m.position.distanceTo(m.position)<1.8){dead=true;zap(300,.15);if(--m.userData.hp<=0){scene.remove(m);mon.splice(mon.indexOf(m),1);coins+=2;zap(500,.3,'sine')}break}}
+if(dead){scene.remove(p.m);pr.splice(i,1)}}
+}
+orbs.forEach((o,i)=>o.position.y=o.userData.y+Math.sin(T*2+i)*.25);cA.forEach(c=>c.rotation.y=T*3);
+fox.rotation.y=Math.atan2(px-fox.position.x,pz-fox.position.z);
+if(state==='cin'&&cf){ct+=dt;cf(ct)}
+else if(state==='end'){cam.position.set(px,H(px,pz)+1.7,pz);if(shipGo){ship.position.x+=(12-ship.position.x)*.004;ship.position.z+=(-108-ship.position.z)*.004}
+ship.position.y=-2.4+Math.sin(T)*.12;cam.lookAt(shipGo?ship.position:new THREE.Vector3(0,lh.position.y+16,-62))}
+else{cam.position.set(px,H(px,pz)+1.7+fy,pz);cam.rotation.set(pitch,yaw,0,'YXZ')}
+lampL.intensity=lit*3;beam.material.opacity=lit*.2;lroom.material.emissiveIntensity=lit*2;beamG.rotation.y=T*.7;bot.forEach((g,i)=>{g.visible=bots&&state!=='end'&&state!=='cin';if(!g.visible||state!=='play')return;const u=g.userData;u.t+=dt;
+const R=fight?9:6,tx=px+Math.cos(u.t*.5+i*3)*R,tz=pz+Math.sin(u.t*.5+i*3)*R;let dx=tx-g.position.x,dz=tz-g.position.z,d=Math.hypot(dx,dz);
+if(d>40){g.position.x=px;g.position.z=pz+3;dx=dz=d=0}
+if(d>.1){const v=Math.min(d,(d>15?14:5.5)*dt);g.position.x+=dx/d*v;g.position.z+=dz/d*v}
+g.position.y=H(g.position.x,g.position.z);
+let tg=null;if(fight&&boss)tg=boss;else{let bd=22;mon.forEach(m=>{const e=Math.hypot(m.position.x-g.position.x,m.position.z-g.position.z);if(e<bd){bd=e;tg=m}})}
+g.rotation.y=Math.atan2((tg?tg.position.x:px)-g.position.x,(tg?tg.position.z:pz)-g.position.z);
+u.sh-=dt;if(tg&&u.sh<=0){u.sh=2.2;const o=g.position.clone();o.y+=1.5;const v=tg.position.clone().sub(o).normalize().multiplyScalar(40);mkP(o,v,0xffc0e0,.16,false,true);zap(700,.12);
+if(tg===boss){if(++u.k%2==0&&bh>0)bh--}else if(--tg.userData.hp<=0){scene.remove(tg);mon.splice(mon.indexOf(tg),1);coins+=2}}});
+if(room){if(mp&&T-lastP>.1){lastP=T;room.presence({x:px,y:cam.position.y,z:pz,yaw,b:bi,name:pseudo})}
+peers.forEach(p=>{const q=p.presence;let g=av.get(p.peer);if(!q||!mp||q.b!==bi||q.x==null){if(g)g.visible=false;return}
+if(!g){g=mkAv(p.peer);g.add(lbl(String(q.name||'Joueur').slice(0,16)));g.position.set(q.x,q.y-1.7,q.z);av.set(p.peer,g)}g.visible=true;g.position.x+=(q.x-g.position.x)*.25;g.position.z+=(q.z-g.position.z)*.25;g.position.y+=(q.y-1.7-g.position.y)*.25;g.rotation.y=q.yaw+Math.PI})}
+hud();ren.render(scene,cam)}
+loop();
+</script></body></html>
