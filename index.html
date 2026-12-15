@@ -553,7 +553,7 @@ async function adminLogin(){const m=$('amsg');try{const r=await fetch('/api/admi
 let mcls='';function menu(h,c){$('menu').innerHTML=h;$('menu').className=c===undefined?mcls:c;$('menu').style.display='flex';if(document.exitPointerLock)document.exitPointerLock()}
 function hide(){$('menu').style.display='none'}
 function cin(on){document.body.classList.toggle('cin',!!on);$('hud').style.opacity=on?0:1}
-function title(){state='menu';mcls='t';menu(`<h1>La dernière lumière</h1><p>Depuis sept ans, la Nuit dévore la côte. Il ne reste qu’une lanterne allumée : la tienne.</p><p style="font-size:14px;opacity:.6">ZQSD/WASD marcher · souris regarder · E ou clic tirer · Maj courir · Entrée ou T : chat · Échap : pause</p>${mpBox('title()')}<button onclick="start()">Commencer</button><button onclick="opts('title()')">Réglages</button>`)}
+function title(){state='menu';mcls='t';menu(`<h1>La dernière lumière</h1><p>Depuis sept ans, la Nuit dévore la côte. Il ne reste qu’une lanterne allumée : la tienne.</p><p style="font-size:14px;opacity:.6">ZQSD/WASD marcher · souris regarder · E ou clic tirer · Maj courir · Entrée ou T : chat · Échap : pause</p>${mpBox('title()')}<button onclick="start()">Commencer</button><button onclick="opts('title()')">Réglages</button><p style="font-size:12px;opacity:.45;margin:4px">Version du 15 décembre 2026 · portail, manoir des vampires, nouvelle fin</p>`)}
 function start(){AC.resume();hide();state='play';try{cv.requestPointerLock()}catch(e){}talk([['N',"Sept ans que la Nuit a pris la côte. Tu es la dernière à porter une lanterne. Marche, Elia, et ne te retourne pas."]],false)}
 function resume(){hide();state='play';try{cv.requestPointerLock()}catch(e){}}
 function pause(){if(state!=='play')return;state='pause';pmenu()}
